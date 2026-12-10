@@ -21,18 +21,33 @@ export async function POST(req: Request): Promise<Response> {
   }
   if (!messages.length) return new Response('bad request', { status: 400 })
 
-  const upstream = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-    body: JSON.stringify({
-      model: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
-      temperature: 0.4,
-      max_tokens: 500,
-      stream: true,
-      messages: [{ role: 'system', content: systemPrompt() }, ...messages],
-    }),
-  })
-  if (!upstream.ok || !upstream.body) return new Response('upstream error', { status: 502 })
+  // try the configured model first, then fall back through models Groq has hosted
+  const models = [process.env.GROQ_MODEL, 'openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'openai/gpt-oss-20b', 'llama-3.1-8b-instant'].filter(
+    (m, i, a): m is string => !!m && a.indexOf(m) === i,
+  )
+  let upstream: Response | null = null
+  let lastError = ''
+  for (const model of models) {
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key.trim()}` },
+      body: JSON.stringify({
+        model,
+        temperature: 0.4,
+        max_tokens: 600,
+        stream: true,
+        messages: [{ role: 'system', content: systemPrompt() }, ...messages],
+      }),
+    })
+    if (res.ok && res.body) {
+      upstream = res
+      break
+    }
+    lastError = `${model}: ${res.status} ${(await res.text()).slice(0, 300)}`
+    console.error('groq error', lastError)
+    if (res.status === 401 || res.status === 403) break // bad key: other models won't help
+  }
+  if (!upstream?.body) return new Response('upstream error: ' + lastError, { status: 502 })
 
   // turn the SSE stream into plain text chunks
   const decoder = new TextDecoder()
