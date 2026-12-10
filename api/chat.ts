@@ -21,12 +21,13 @@ export async function POST(req: Request): Promise<Response> {
   }
   if (!messages.length) return new Response('bad request', { status: 400 })
 
-  // try the configured model first, then fall back through models Groq has hosted
-  const models = [process.env.GROQ_MODEL, 'openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'openai/gpt-oss-20b', 'llama-3.1-8b-instant'].filter(
+  // GPT-OSS 120B always goes first; the rest are fallbacks for when it is unavailable
+  const models = ['openai/gpt-oss-120b', process.env.GROQ_MODEL, 'llama-3.3-70b-versatile', 'openai/gpt-oss-20b', 'llama-3.1-8b-instant'].filter(
     (m, i, a): m is string => !!m && a.indexOf(m) === i,
   )
   let upstream: Response | null = null
   let lastError = ''
+  let usedModel = ''
   for (const model of models) {
     const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
@@ -36,11 +37,14 @@ export async function POST(req: Request): Promise<Response> {
         temperature: 0.4,
         max_tokens: 600,
         stream: true,
+        // GPT-OSS thinks before answering; keep it brief so replies start fast
+        ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low' } : {}),
         messages: [{ role: 'system', content: systemPrompt() }, ...messages],
       }),
     })
     if (res.ok && res.body) {
       upstream = res
+      usedModel = model
       break
     }
     lastError = `${model}: ${res.status} ${(await res.text()).slice(0, 300)}`
@@ -72,5 +76,7 @@ export async function POST(req: Request): Promise<Response> {
       },
     }),
   )
-  return new Response(stream, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } })
+  return new Response(stream, {
+    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Model': usedModel },
+  })
 }
