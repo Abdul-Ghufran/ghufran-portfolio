@@ -20,11 +20,11 @@ export const profile = {
     'I design multi-agent systems, fine-tune models and wrap them in full-stack products people can actually use: from LangGraph copilots and voice-to-workflow engines to computer vision for sport.',
   roles: [
     'agentic AI systems',
-    'multi-agent orchestration',
-    'LLM fine-tuning',
-    'computer vision',
+    'multi-agent pipelines',
+    'fine-tuned LLMs',
+    'computer vision systems',
     'full-stack products',
-    'workflow automation',
+    'workflow automations',
   ],
   about: [
     'I study Computer Science at FAST-NUCES Islamabad and graduate in 2027. Most of what I build sits where language models meet real software: agents that plan and call tools, retrieval that has to be correct, and the interfaces and backends that make it usable.',
